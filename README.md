@@ -17,23 +17,56 @@ strategy for each one.
 | Folder | Strategy |
 |--------|----------|
 | `~/Downloads` | Categorizes by type (installers, archives, PDFs, images…), flags stale and duplicate files, produces a per-category approve-or-skip plan |
-| `~/Pictures` | Uses a Haiku vision model to classify every image as Keep / Safe to Delete / Needs Review based on rules you confirm upfront |
+| `~/Pictures` | After explicit consent (image content is sent to the model provider), classifies images as Keep / Safe to Delete / Needs Review using rules you confirm upfront. A metadata-only mode with no upload is available |
 | `~/Documents` | Detects version-cluster proliferation (`report_v1`, `report_FINAL`…), surfaces large PDFs and stale files — without imposing any folder structure |
-| Any other folder | General disk analysis: top space consumers, old files, build artifacts/caches — fan-out subagents for very large trees |
+| Any other folder | General disk analysis: top space consumers, old files, build artifacts and caches — fan-out subagents for very large trees |
+| Hidden caches | Surveys known hotspots (`~/Library/Caches`, `~/.cache`, Xcode, Docker/Podman, package managers) and uses each tool's own cleanup command first |
 
 **Use when:** asked to free up disk space, clean up downloads/photos/documents,
 organize files, or audit what is taking up storage.
 
 **How it works:**
-1. Confirms your target directory — recommends `$HOME`, but works anywhere
-2. Lists subdirectories with sizes and lets you pick which ones to process
+1. Confirms your target directory and platform (macOS, Linux, or WSL)
+2. Lists subdirectories and hidden hotspots with sizes and lets you pick which to process
 3. Applies the right handler for each selected folder in sequence
 4. Waits for explicit per-category or per-item approval before touching anything
-5. Presents a unified before/after summary with totals across all folders
+5. Reports what was scanned, moved to Trash, moved, and actually freed
 
-**Privacy:** An immutable rule in the Pictures handler ensures that private or
-intimate images are silently labelled Keep with no description logged, regardless
-of any other rule changes.
+**Safety behaviour:**
+- **Trash is not freed space.** Deleted files go to the Trash (or a holding
+  directory) and free nothing until emptied. The skill reports "moved to
+  Trash" separately and only empties it after a second confirmation.
+- **Freed space is measured, not estimated:** `df`-based before/after figures
+  from `scripts/ss-free.sh`; `du` is used for relative breakdowns only.
+- **Tool-native cleanup first:** caches are cleaned with the owning tool
+  (`uv cache clean`, `brew cleanup`, `docker system prune`, …) after a
+  dry-run or size check is shown and approved.
+- **Protected paths:** credentials, `.git`, browser profiles, VM/container
+  disks, photo/media libraries, mail and system directories are refused by
+  the deletion script. Add your own globs in `~/.config/save-space/protected`.
+- **Cloud sync:** iCloud, Dropbox, Google Drive and OneDrive folders are
+  skipped by default, since deleting there deletes on every device.
+- **Caps** per session limit how much one run can remove.
+- **Non-interactive runs are report-only:** nothing is deleted without a
+  human approving it in the conversation.
+
+**Privacy:** Nothing leaves your device except when you consent to Pictures
+classification, which sends image content to the model provider; you can choose
+the metadata-only mode instead. An immutable rule ensures that private or
+intimate images are labelled Keep, and the skill itself never lists them
+(only a count is shown), regardless of any other rule changes.
+
+## Platforms
+
+macOS, Linux, and Windows via WSL. WSL notes cover the Windows user folder,
+the Recycle Bin, slow `/mnt/c` scans, and compacting the `.vhdx` disk image
+(instructions are printed for you to run from Windows).
+
+## Requirements
+
+A POSIX `sh` and standard tools (`find`, `df`, `du`, `sort`, `stat`). No other
+dependencies. Optional: a Trash utility (`/usr/bin/trash`, `trash-put`,
+`gio`), otherwise a holding directory is used.
 
 ---
 
@@ -76,7 +109,22 @@ Skills follow the [Agent Skills open standard](https://agentskills.io): a direct
 
 ```
 save-space/
-└── SKILL.md
+├── SKILL.md
+├── references/
+│   ├── protected-paths.md
+│   ├── tool-cleanup.md
+│   ├── platforms.md
+│   ├── handlers.md
+│   └── pictures-prompt.md
+└── scripts/
+    ├── ss-lib.sh
+    ├── ss-list.sh
+    ├── ss-free.sh
+    ├── ss-run.sh
+    ├── ss-trash.sh
+    ├── ss-protected.sh
+    ├── README
+    └── test.sh
 ```
 
 ```yaml
@@ -105,7 +153,7 @@ The description is loaded into Claude's context at startup (~100 tokens). The fu
 
 1. Create a directory under `skills/` named after your skill
 2. Add a `SKILL.md` with frontmatter and clear step-by-step instructions
-3. Optionally add a `scripts/` or `resources/` directory for supporting files
+3. Optionally add `references/` (loaded on demand) and `scripts/` (POSIX `sh`, tested with `scripts/test.sh`) for supporting files
 4. Open a PR — the `npx skills add Zircoz/save-space` command will pick it up automatically
 
 See the [Agent Skills best practices](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices) guide for authoring tips.
