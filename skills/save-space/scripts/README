@@ -1,0 +1,3 @@
+ss scripts: POSIX sh helpers for the save-space skill (run as `sh scripts/ss-NAME.sh`; ss-lib.sh is sourced).
+ss-list (find files), ss-run (timeout/background), ss-free (disk space), ss-trash (safe deletion), ss-protected (path check).
+Self-test: `sh scripts/test.sh` (uses a temp HOME and a holding dir; never touches the real Trash).
